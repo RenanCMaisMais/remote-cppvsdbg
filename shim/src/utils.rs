@@ -1,5 +1,5 @@
 #[cfg(debug_assertions)]
-use std::process::Command;
+use std::{process::Command, time::Duration};
 
 #[macro_export]
 macro_rules! debug_log {
@@ -28,4 +28,6 @@ pub fn let_debugger_attach() {
             &format!("Start-Process '{}'", url),
         ])
         .status();
+
+    std::thread::sleep(Duration::from_millis(5000));
 }

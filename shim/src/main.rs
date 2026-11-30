@@ -10,6 +10,8 @@ use std::{env, format};
 use tokio::net::windows::named_pipe::{
     ClientOptions, NamedPipeClient, NamedPipeServer, ServerOptions,
 };
+use tokio::time;
+use windows::Win32::Foundation::ERROR_PIPE_BUSY;
 use windows::Win32::Networking::WinSock::{
     FROM_PROTOCOL_INFO, INVALID_SOCKET, SOCKET, WSA_FLAG_OVERLAPPED, WSADATA, WSADuplicateSocketW,
     WSAGetLastError, WSAPROTOCOL_INFOW, WSASocketW, WSAStartup,
@@ -79,7 +81,15 @@ async fn connect(host: &str) -> io::Result<TcpStream> {
     let pipe = match result {
         Ok(pipe) => Pipe::Server(pipe),
         Err(err) if err.kind() == io::ErrorKind::PermissionDenied => {
-            let pipe = ClientOptions::new().open(PIPE_NAME)?;
+            let pipe = loop {
+                match ClientOptions::new().open(PIPE_NAME) {
+                    Ok(pipe) => break pipe,
+                    Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY.0 as i32) => (),
+                    Err(e) => return Err(e)
+                }
+
+                time::sleep(Duration::from_millis(50)).await;
+            };
             Pipe::Client(pipe)
         }
         Err(err) => return Err(err),
